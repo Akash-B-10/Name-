@@ -1,0 +1,62 @@
+name: Render AI Video Remake
+
+on:
+  workflow_dispatch:
+    inputs:
+      aspect_ratio:
+        description: "Output aspect ratio (1:1 or 9:16)"
+        required: false
+        default: "1:1"
+        type: choice
+        options:
+          - "1:1"
+          - "9:16"
+      force_regenerate:
+        description: "Regenerate clips even if shot_*.mp4 already exist"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-liberation
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Generate AI voiceover & SFX
+        run: python scripts/generate_audio.py
+
+      - name: Generate or verify video shots
+        env:
+          VIDEO_API_KEY: ${{ secrets.VIDEO_API_KEY }}
+          VIDEO_API_URL: ${{ secrets.VIDEO_API_URL }}
+          ASPECT_RATIO: ${{ github.event.inputs.aspect_ratio || '1:1' }}
+          FORCE_REGENERATE: ${{ github.event.inputs.force_regenerate || 'false' }}
+        run: python scripts/generate_shots.py
+
+      - name: Assemble final video with captions
+        env:
+          ASPECT_RATIO: ${{ github.event.inputs.aspect_ratio || '1:1' }}
+        run: python scripts/assemble.py
+
+      - name: Upload rendered video & audio
+        uses: actions/upload-artifact@v4
+        with:
+          name: supercar-tiger-ai-remake
+          path: |
+            output/final_video.mp4
+            assets/audio/voiceover.mp3
